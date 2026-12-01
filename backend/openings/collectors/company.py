@@ -440,25 +440,25 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
                 published_at=row.get("published_at"),
             )
     elif kind == "teamtailor":
-        root = xml(response(f"https://{board}.teamtailor.com/jobs.rss"))
-        if root.tag != "rss" or root.find("channel") is None:
-            raise DomainError(
-                502, "source_format", "Teamtailor did not return its public jobs feed."
-            )
         namespace = "{https://teamtailor.com/locations}"
+        rows = []
+        for offset in range(0, 100 if preview else max_candidates, 100):
+            root = xml(response(f"https://{board}.teamtailor.com/jobs.rss?offset={offset}"))
+            if root.tag != "rss" or root.find("channel") is None:
+                raise DomainError(
+                    502, "source_format", "Teamtailor did not return its public jobs feed."
+                )
+            page = root.findall("channel/item")
+            rows.extend(page)
+            if len(page) < 100:
+                break
+        else:
+            source["candidate_capped"] = True
 
         def place(row):
             return places(
                 *(
-                    ", ".join(
-                        filter(
-                            None,
-                            (
-                                office.findtext(namespace + "city"),
-                                office.findtext(namespace + "country"),
-                            ),
-                        )
-                    )
+                    location({key: office.findtext(namespace + key) for key in ("city", "country")})
                     or office.findtext(namespace + "name")
                     for office in row.findall(namespace + "locations/" + namespace + "location")
                 )
@@ -474,14 +474,10 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
                 "onsite": "onsite",
             }.get(row.findtext("remoteStatus"))
             return {
-                "remote": True if mode == "remote" else False if mode == "onsite" else None,
+                "remote": {"remote": True, "onsite": False}.get(mode),
                 "workplace_type": mode,
             }
 
-        rows = root.findall("channel/item")
-        # The public RSS feed defaults to its first 100 jobs, not the whole board.
-        if len(rows) >= 100:
-            source["result_capped"] = True
         for row in select(rows, lambda row: row.findtext("title"), place, flags):
             add(
                 {child.tag: child.text for child in row},
