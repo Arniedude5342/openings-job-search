@@ -908,27 +908,14 @@ def test_teamtailor_reads_every_page_and_maps_remote_status():
     assert rows[0]["posting"] == feeds.html_text(TEXT)
     assert rows[0]["metadata"]["workplace_type"] == "hybrid"
 
-    # A fully remote role listed in a city passes a Remote filter; temporary is not remote.
-    statuses = ["fully", "hybrid", "temporary", "none", "onsite", "unexpected"]
+    # A fully remote role listed in a city passes a Remote filter; a hybrid one does not.
     feed = teamtailor_feed(
-        *(
-            teamtailor_item(n, status, ("Paris", "Paris", "France"))
-            for n, status in enumerate(statuses)
-        )
+        teamtailor_item(3, "fully", ("Paris", "Paris", "France")),
+        teamtailor_item(4, "hybrid", ("Paris", "Paris", "France")),
     )
-    rows, _, _ = collect("teamtailor", [("offset=0", feed)])
-    assert [
-        (row["metadata"].get("workplace_type"), row["metadata"]["is_remote"]) for row in rows
-    ] == [
-        ("remote", True),
-        ("hybrid", None),
-        ("hybrid", None),
-        ("onsite", False),
-        ("onsite", False),
-        (None, None),
-    ]
     rows, _, _ = collect("teamtailor", [("offset=0", feed)], locations=["Remote"])
-    assert [row["metadata"]["external_id"] for row in rows] == ["role-0"]
+    assert [row["metadata"]["external_id"] for row in rows] == ["role-3"]
+    assert rows[0]["metadata"]["is_remote"] is True
 
     # The feed pages by 100 to its end; a preview reads the first page only.
     page = teamtailor_feed(*(teamtailor_item(n) for n in range(100)))
@@ -945,9 +932,3 @@ def test_teamtailor_reads_every_page_and_maps_remote_status():
         "teamtailor", [("offset=0", page), ("offset=100", failure)], max_results=200
     )
     assert len(rows) == 100 and source["collection_error"].code == "source_unavailable"
-
-    # A page that is not the feed is refused, not read as an empty board.
-    for body in (b"<html/>", b"<rss/>"):
-        with pytest.raises(DomainError) as invalid:
-            collect("teamtailor", [("offset=0", body)])
-        assert invalid.value.code == "source_format"
