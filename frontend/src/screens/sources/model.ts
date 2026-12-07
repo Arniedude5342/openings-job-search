@@ -357,9 +357,9 @@ export function detectBoard(
   if (host.endsWith(".oraclecloud.com"))
     return { kind: "oracle", board: host.split(".")[0] };
   return (
-    suffix(".teamtailor.com", "teamtailor") ??
     suffix(".recruitee.com", "recruitee") ??
     suffix(".jobs.personio.de", "personio") ??
+    suffix(".teamtailor.com", "teamtailor") ??
     suffix(".breezy.hr", "breezy") ??
     suffix(".bamboohr.com", "bamboohr")
   );
